@@ -7,6 +7,7 @@ from logic.gameLogic import Game, recalculate, EloHistory, finish_game
 from logic.roundLogic import Round
 from routes.auth_routes import jwt_or_session_required, current_identity, caller_is_admin
 from sqlalchemy import or_
+from logic.notificationLogic import notify_added_players
 
 game_bp = Blueprint("game", __name__)
 
@@ -73,6 +74,7 @@ def add_game():
     db.session.commit()
 
     emit_to_game("game_created", game.to_dict(), game)
+    notify_added_players(game, current_id)
 
     return jsonify(game.to_dict()), 201
 

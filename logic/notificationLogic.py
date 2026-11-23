@@ -1,13 +1,15 @@
 import jwt
 import time
 import httpx
-from logic.profileLogic import UserDeviceToken, FriendRequest
+from flask import current_app
+from logic.profileLogic import UserDeviceToken, FriendRequest, Profile, public_image_url
 from config import (
     APNS_TEAM_ID,
     APNS_KEY,
     APNS_KEY_ID,
     APNS_BUNDLE_ID,
-    APNS_HOST
+    APNS_HOST,
+    BASE_URL,
 )
 
 
@@ -79,17 +81,24 @@ def send_push_notification(
     title_loc_args: list = None,
     loc_args: list = None,
     image_url: str = None,
-    data: dict = {}
+    data: dict = None,
+    collapse_id: str = None,
+    notification_id: str = None,
 ):
     token = get_apns_token()
     url = f"https://{APNS_HOST}/3/device/{device_token}"
+
+    # Defaults keep the existing friend-request behaviour
+    default_id = f"friend-request-{sender_id}"
+    collapse_id = collapse_id or default_id
+    notification_id = notification_id or default_id
 
     headers = {
         "authorization": f"bearer {token}",
         "apns-topic": APNS_BUNDLE_ID,
         "apns-push-type": "alert",
         "apns-priority": "10",
-        "apns-collapse-id": f"friend-request-{sender_id}",
+        "apns-collapse-id": collapse_id,
     }
 
     badge_count = get_pending_request_count(int(receiver_id))
@@ -110,9 +119,8 @@ def send_push_notification(
         "sender_name": sender_name,
         "sender_id": sender_id,
         "conversation_id": conversation_id,
-        "notification_id": f"friend-request-{sender_id}",
-
-        **data
+        "notification_id": notification_id,
+        **(data or {}),
     }
 
     if image_url:
@@ -147,7 +155,9 @@ def send_accepted_notification(
         "apns-collapse-id": f"friend-request-accepted-{receiver_id}",
     }
 
-    badge_count = get_pending_request_count(int(sender_id))
+    # The badge belongs to the user receiving this push (receiver_id),
+    # not the person who accepted (sender_id).
+    badge_count = get_pending_request_count(int(receiver_id))
 
     payload = {
         "aps": {
@@ -188,7 +198,9 @@ def send_push_notifications_to_user(
     title_loc_args: list = None,
     loc_args: list = None,
     image_url: str = None,
-    data: dict = {}
+    data: dict = None,
+    collapse_id: str = None,
+    notification_id: str = None,
 ):
     results = []
     for token in device_tokens:
@@ -203,7 +215,9 @@ def send_push_notifications_to_user(
             title_loc_args=title_loc_args,
             loc_args=loc_args,
             image_url=image_url,
-            data=data
+            data=data,
+            collapse_id=collapse_id,
+            notification_id=notification_id,
         )
         results.append(result)
     return all(results)
@@ -239,7 +253,8 @@ def get_device_tokens(profile_id: int) -> list[str]:
 def notify_user(profile_id: int, sender_name: str, sender_id: str,
                 conversation_id: str, title_loc_key: str, loc_key: str,
                 title_loc_args: list = None, loc_args: list = None,
-                image_url: str = None):
+                image_url: str = None, data: dict = None,
+                collapse_id: str = None, notification_id: str = None):
     tokens = get_device_tokens(profile_id)
     if tokens:
         send_push_notifications_to_user(
@@ -252,5 +267,47 @@ def notify_user(profile_id: int, sender_name: str, sender_id: str,
             loc_key=loc_key,
             title_loc_args=title_loc_args,
             loc_args=loc_args,
-            image_url=image_url
+            image_url=image_url,
+            data=data,
+            collapse_id=collapse_id,
+            notification_id=notification_id,
         )
+
+
+def notify_added_players(game, creator_id: int):
+    creator = Profile.query.get(creator_id)
+    if not creator:
+        return
+
+    # Guests have negative IDs, so only real profiles other than the creator are notified
+    recipients = {
+        pid for pid in (
+            game.team1_player1_id, game.team1_player2_id,
+            game.team2_player1_id, game.team2_player2_id,
+        )
+        if pid is not None and pid > 0 and pid != creator_id
+    }
+
+    image_url = (
+        f"{BASE_URL}{public_image_url(creator.profile_image_url)}"
+        if creator.profile_image_url else None
+    )
+
+    for pid in recipients:
+        try:
+            notify_user(
+                profile_id=pid,
+                sender_name=creator.name,
+                sender_id=str(creator_id),
+                conversation_id=f"game-{game.id}",
+                title_loc_key="notification.gameAdded.title",
+                loc_key="notification.gameAdded.body",
+                loc_args=[creator.name],
+                image_url=image_url,
+                data={"type": "game_added", "game_id": game.id},
+                collapse_id=f"game-added-{game.id}",
+                notification_id=f"game-added-{game.id}",
+            )
+        except Exception:
+            # A failed push must never break game creation
+            current_app.logger.exception(f"Push failed for user {pid}, game {game.id}")

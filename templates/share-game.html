@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+{#
+  Public shared-game page — web version of the iOS GameSummary sheet
+  (GameSummarySheetView / GameSummaryChartView / GameSummaryListView).
+
+  Context:
+    g     game dict, same shape the Games dashboard template uses
+    link  ShareLink (optional — only used for the "link expires" note)
+#}
+
+{% set rounds = (g.rounds or []) | sort(attribute='order') %}
+{% set win_rounds = rounds | selectattr('win_round') | list %}
+{% set uncounted = rounds | length - win_rounds | length %}
+
+{% if g.winner == 1 or g.winner == 2 %}
+  {% set headline = 'Team ' ~ g.winner ~ ' won!' %}
+{% elif g.winner == 3 %}
+  {% set headline = 'Tie' %}
+{% else %}
+  {% set headline = 'Game in progress' %}
+{% endif %}
+
+{# ---- Roster: resolve guest names once ---- #}
+{% set guest_names = {-2: g.guest2_name, -3: g.guest3_name, -4: g.guest4_name} %}
+{% set roster = [] %}
+{% for team, pid, pname in [
+     (1, g.team1_p1_id, g.team1_p1), (1, g.team1_p2_id, g.team1_p2),
+     (2, g.team2_p1_id, g.team2_p1), (2, g.team2_p2_id, g.team2_p2)
+   ] %}
+  {% set is_guest = pid is not none and pid < 0 %}
+  {% set _ = roster.append({
+    'team': team,
+    'pid': pid,
+    'guest': is_guest,
+    'name': (guest_names.get(pid) or 'Guest') if is_guest else (pname or 'Unknown')
+  }) %}
+{% endfor %}
+{% set team_rosters = [roster[0:2], roster[2:4]] %}
+
+{# ---- Chart series: cumulative score over counted rounds, starting at 0 ---- #}
+{% set chart = namespace(a=0, b=0, s1=[0], s2=[0]) %}
+{% for r in win_rounds %}
+  {% set chart.a = chart.a + r.round_pts1 + r.tichu1 %}
+  {% set chart.b = chart.b + r.round_pts2 + r.tichu2 %}
+  {% set _ = chart.s1.append(chart.a) %}
+  {% set _ = chart.s2.append(chart.b) %}
+{% endfor %}
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="theme-color" content="#91802A">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow">
+  <title>{{ headline }} · {{ g.points1 }} : {{ g.points2 }} – TichuStats</title>
+  <meta property="og:title" content="{{ headline }} · {{ g.points1 }} : {{ g.points2 }}">
+  <meta property="og:description" content="{{ team_rosters[0][0].name }} &amp; {{ team_rosters[0][1].name }} vs {{ team_rosters[1][0].name }} &amp; {{ team_rosters[1][1].name }} – TichuStats game summary">
+  <meta property="og:site_name" content="TichuStats">
+  <link rel="stylesheet" href="/static/styles.css?v=1.0">
+  <link rel="stylesheet" href="/static/share.css?v=1.0">
+</head>
+
+<body>
+
+<!-- Icons used in the round list -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ic-check" viewBox="0 0 12 12"><path d="M2 6.5l2.8 2.8L10 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="ic-x" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="ic-chevron" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="ic-bomb" viewBox="0 0 16 16"><circle cx="7" cy="9.5" r="5" fill="currentColor"/><path d="M10.2 5.6l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12.2 3.6c.6-1.4 1.6-1.9 2.8-1.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
+</svg>
+
+<nav class="share-nav">
+  <span class="nav-title">TichuStats</span>
+</nav>
+
+<main class="share-main">
+  <article class="share-sheet">
+
+    <!-- TITLE (navigationTitle) -->
+    <header class="share-head">
+      <h1 class="share-title">{{ headline }}</h1>
+      <p class="share-meta">
+        {% if g.date %}Played on <span data-local-date="{{ g.date.isoformat() }}"></span> · {% endif %}Target {{ g.target }}
+      </p>
+    </header>
+
+    <!-- SEGMENTED PICKER: Graph | List (CSS only) -->
+    <input class="seg-input" type="radio" name="shareView" id="viewGraph" checked>
+    <input class="seg-input" type="radio" name="shareView" id="viewList">
+    <div class="segmented">
+      <label for="viewGraph">Graph</label>
+      <label for="viewList">List</label>
+      <span class="seg-thumb" aria-hidden="true"></span>
+    </div>
+
+    <!-- SCORE HEADER -->
+    <div class="share-scores">
+      {% for t in [1, 2] %}
+      <div class="share-team team{{ t }} {% if g.winner == t %}is-winner{% endif %}">
+        <span class="share-team-label">Team {{ t }}</span>
+        <span class="share-team-score">{{ g.points1 if t == 1 else g.points2 }}</span>
+        <span class="share-team-players">
+          {% for p in team_rosters[t - 1] %}<span>{{ p.name }}</span>{% endfor %}
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+
+    {% if not rounds %}
+      <div class="empty-state">
+        <div class="empty-title">No rounds played</div>
+      </div>
+    {% else %}
+
+    <!-- ============ GRAPH ============ -->
+    <section class="share-panel panel-graph" aria-label="Score graph">
+      <div class="score-chart" id="scoreChart">
+        <div class="chart-tip" id="chartTip" hidden></div>
+      </div>
+      <div class="chart-legend">
+        <span class="legend-item team1"><i></i>Team 1</span>
+        <span class="legend-item team2"><i></i>Team 2</span>
+      </div>
+      <script type="application/json" id="chartData">{{ {'team1': chart.s1, 'team2': chart.s2} | tojson }}</script>
+    </section>
+
+    <!-- ============ LIST ============ -->
+    <section class="share-panel panel-list" aria-label="Rounds">
+      <div class="sround-list">
+        {% set run = namespace(a=0, b=0) %}
+        {% for r in rounds %}
+          {% set delta1 = r.round_pts1 + r.tichu1 %}
+          {% set delta2 = r.round_pts2 + r.tichu2 %}
+          {% set run.a = run.a + delta1 %}
+          {% set run.b = run.b + delta2 %}
+          {% set is_locked = not r.win_round %}
+
+          {% set place_ids = [r.get('first_profile_id'), r.get('second_profile_id'),
+                              r.get('third_profile_id'), r.get('fourth_profile_id')] %}
+          {% set has_place_data = place_ids | reject('none') | list | length > 0 %}
+          {% set any_double = r.double1 or r.double2 %}
+          {% set bombs = {1: r.bombs1, 2: r.bombs2, 3: r.bombs3, 4: r.bombs4} %}
+          {% set tichu_ids     = r.tichu     or [] %}
+          {% set big_tichu_ids = r.big_tichu or [] %}
+          {% set pingu_ids     = r.pingu     or [] %}
+
+          {# Per-team view model for this round #}
+          {% set teams = [] %}
+          {% for members in team_rosters %}
+            {% set players = [] %}
+            {% for m in members %}
+              {% set place = (place_ids.index(m.pid) + 1) if (m.pid is not none and m.pid in place_ids) else 0 %}
+              {% set call = 'Big Tichu' if m.pid in big_tichu_ids else ('Pingu' if m.pid in pingu_ids else ('Tichu' if m.pid in tichu_ids else '')) %}
+              {% set _ = players.append({
+                'name': m.name,
+                'place': place,
+                'shown_place': 3 if (place == 4 and any_double) else place,
+                'sort_key': place if place > 0 else 99,
+                'call': call if m.pid is not none else '',
+                'letter': {'Big Tichu': 'T', 'Pingu': 'P', 'Tichu': 't'}.get(call, ''),
+                'outcome': ('win' if place == 1 else 'loss') if place > 0 else 'neutral',
+                'bomb': bombs.get(place, 0) or 0
+              }) %}
+            {% endfor %}
+            {% set _ = teams.append({
+              'n': loop.index,
+              'delta': delta1 if loop.index == 1 else delta2,
+              'cum': run.a if loop.index == 1 else run.b,
+              'double': r.double1 if loop.index == 1 else r.double2,
+              'players': (players | sort(attribute='sort_key')) if has_place_data else players
+            }) %}
+          {% endfor %}
+
+          {% if is_locked %}<div class="sround sround-locked" title="This round is not counted">
+          {% else %}<details class="sround">{% endif %}
+
+            <{{ 'div' if is_locked else 'summary' }} class="sround-head">
+              {% for t in teams %}
+                {% if loop.index == 2 %}
+                  <span class="sround-title">
+                    Round {{ r.order }}
+                    <svg class="sround-chevron" width="12" height="12"><use href="#ic-chevron"/></svg>
+                  </span>
+                {% endif %}
+                <span class="sround-side side{{ t.n }}">
+                  <span class="sround-calls">
+                    {% for p in t.players if p.letter %}
+                      <span class="call-{{ p.outcome }}">{{ p.letter }}</span>
+                    {% endfor %}
+                  </span>
+                  <span class="sround-points {% if t.double %}is-double{% endif %}">
+                    <span class="sround-delta">{{ '+' if t.delta >= 0 }}{{ t.delta }}</span>
+                    <span class="sround-rule"></span>
+                    <span class="sround-cum">{{ t.cum }}</span>
+                  </span>
+                </span>
+              {% endfor %}
+            </{{ 'div' if is_locked else 'summary' }}>
+
+            {% if not is_locked %}
+            <div class="sround-body">
+              {% for t in teams %}
+                <div class="sround-team-head team{{ t.n }}">
+                  <span>Team {{ t.n }}</span>
+                  <span class="sround-team-delta {% if t.double %}is-double{% endif %}">{{ '+' if t.delta >= 0 }}{{ t.delta }}</span>
+                </div>
+                <div class="sround-players">
+                  {% for p in t.players %}
+                    <div class="sround-player">
+                      <span class="sround-place {% if t.double %}is-double{% endif %}">{{ p.shown_place ~ '.' if p.place > 0 else '–' }}</span>
+                      <span class="sround-name">{{ p.name }}</span>
+                      {% if p.call %}
+                        <span class="sround-call call-{{ p.outcome }}">
+                          {% if p.outcome != 'neutral' %}
+                            <svg width="12" height="12" aria-hidden="true"><use href="#ic-{{ 'check' if p.outcome == 'win' else 'x' }}"/></svg>
+                          {% endif %}
+                          {{ p.call }}
+                        </span>
+                      {% endif %}
+                      {% if p.bomb > 0 %}
+                        <span class="sround-bomb" title="{{ p.bomb }} bomb{{ 's' if p.bomb != 1 }}">
+                          <svg width="14" height="14" aria-hidden="true"><use href="#ic-bomb"/></svg>{{ p.bomb }}
+                        </span>
+                      {% endif %}
+                    </div>
+                  {% endfor %}
+                </div>
+              {% endfor %}
+            </div>
+            {% endif %}
+
+          {% if is_locked %}</div>{% else %}</details>{% endif %}
+        {% endfor %}
+      </div>
+
+      {% if uncounted > 0 %}
+      <p class="share-note">
+        {{ uncounted }} round{{ ' is' if uncounted == 1 else 's are' }} not being counted.
+        {% if g.winner == 1 or g.winner == 2 %}
+          The game was edited so that it already ended after round {{ win_rounds | length }},
+          because Team {{ g.winner }} reached {{ g.target }}.
+        {% endif %}
+      </p>
+      {% endif %}
+    </section>
+
+    {% endif %}
+  </article>
+
+  <p class="share-madewith">made with <strong>TichuStats</strong></p>
+  {% if link %}
+  <p class="share-expiry">This link expires on <span data-local-date="{{ link.expires_at.isoformat() }}"></span></p>
+  {% endif %}
+</main>
+
+<footer>Copyright © 2026 Drakynem. All rights reserved.</footer>
+
+<script>
+  /* ---- Dates in the viewer's locale / timezone (server sends naive UTC) ---- */
+  document.querySelectorAll('[data-local-date]').forEach(el => {
+    const iso = el.dataset.localDate;
+    const d = new Date(/Z$|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z');
+    el.textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  });
+</script>
+
+{% if rounds %}
+<script>
+  /* ---- Score chart: cumulative points per counted round (mirrors GameSummaryChartView) ---- */
+  (function () {
+    const host = document.getElementById('scoreChart');
+    const tip  = document.getElementById('chartTip');
+    const data = JSON.parse(document.getElementById('chartData').textContent);
+    const series = [
+      { key: 'team1', label: 'Team 1', values: data.team1 },
+      { key: 'team2', label: 'Team 2', values: data.team2 },
+    ];
+    const n = data.team1.length;                 // points incl. the 0 start
+    const M = { top: 14, right: 14, bottom: 26, left: 44 };
+    let geo = null;
+
+    function niceStep(range) {
+      const raw = range / 4, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+      return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * mag;
+    }
+
+    // Catmull-Rom spline through the points, as cubic Béziers
+    function smoothPath(pts) {
+      let d = `M${pts[0][0]},${pts[0][1]}`;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+        d += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)}`
+           + ` ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)}`
+           + ` ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+      }
+      return d;
+    }
+
+    function draw() {
+      const W = host.clientWidth;
+      if (!W) return;                            // panel hidden
+      const H = Math.round(Math.max(220, Math.min(300, W * 0.62)));
+      const iw = W - M.left - M.right, ih = H - M.top - M.bottom;
+
+      const all = data.team1.concat(data.team2);
+      let lo = Math.min(...all), hi = Math.max(...all);
+      if (lo === hi) hi = lo + 100;
+      const step = niceStep(hi - lo);
+      lo = Math.floor(lo / step) * step;
+      hi = Math.ceil(hi / step) * step;
+
+      const x = i => M.left + (n > 1 ? (i / (n - 1)) * iw : iw / 2);
+      const y = v => M.top + ih - ((v - lo) / (hi - lo)) * ih;
+      geo = { x, W, H, iw };
+
+      let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Score per round for both teams">`;
+
+      for (let v = lo; v <= hi + 1e-6; v += step) {
+        s += `<line class="chart-grid${v === 0 ? ' zero' : ''}" x1="${M.left}" x2="${W - M.right}" y1="${y(v)}" y2="${y(v)}"/>`
+           + `<text class="chart-label" x="${M.left - 8}" y="${y(v)}" dy="0.32em" text-anchor="end">${v}</text>`;
+      }
+
+      const every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(iw / 26))));
+      for (let i = 0; i < n; i++) {
+        if (i % every && i !== n - 1) continue;
+        if (i === n - 1 && i % every && (i - Math.floor(i / every) * every) / every < 0.6) continue;
+        s += `<line class="chart-tick" x1="${x(i)}" x2="${x(i)}" y1="${M.top + ih}" y2="${M.top + ih + 4}"/>`
+           + `<text class="chart-label" x="${x(i)}" y="${H - 6}" text-anchor="middle">${i}</text>`;
+      }
+
+      s += `<line class="chart-guide" id="chartGuide" y1="${M.top}" y2="${M.top + ih}" visibility="hidden"/>`;
+
+      series.forEach(se => {
+        const pts = se.values.map((v, i) => [x(i), y(v)]);
+        s += `<path class="chart-line ${se.key}" d="${smoothPath(pts)}"/>`;
+        pts.forEach(p => { s += `<circle class="chart-dot ${se.key}" cx="${p[0]}" cy="${p[1]}" r="3.6"/>`; });
+      });
+
+      s += '</svg>';
+      host.querySelector('svg')?.remove();
+      host.insertAdjacentHTML('afterbegin', s);
+    }
+
+    function hover(e) {
+      if (!geo || n < 2) return;
+      const rect = host.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const i = Math.max(0, Math.min(n - 1, Math.round(((px - M.left) / geo.iw) * (n - 1))));
+      const guide = document.getElementById('chartGuide');
+      guide.setAttribute('x1', geo.x(i));
+      guide.setAttribute('x2', geo.x(i));
+      guide.setAttribute('visibility', 'visible');
+
+      tip.innerHTML = `<b>${i === 0 ? 'Start' : 'Round ' + i}</b>`
+        + series.map(se => `<span class="${se.key}"><i></i>${se.label}<em>${se.values[i]}</em></span>`).join('');
+      tip.hidden = false;
+      const tw = tip.offsetWidth;
+      let left = geo.x(i) + 10;
+      if (left + tw > geo.W - 4) left = geo.x(i) - tw - 10;
+      tip.style.left = Math.max(4, left) + 'px';
+    }
+
+    function leave() {
+      tip.hidden = true;
+      document.getElementById('chartGuide')?.setAttribute('visibility', 'hidden');
+    }
+
+    host.addEventListener('pointermove', hover);
+    host.addEventListener('pointerdown', hover);
+    host.addEventListener('pointerleave', leave);
+
+    draw();
+    if ('ResizeObserver' in window) new ResizeObserver(draw).observe(host);
+    else window.addEventListener('resize', draw);
+  })();
+</script>
+{% endif %}
+
+</body>
+</html>
