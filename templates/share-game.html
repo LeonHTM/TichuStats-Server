@@ -1,14 +1,5 @@
 <!DOCTYPE html>
 <html lang="en">
-{#
-  Public shared-game page — web version of the iOS GameSummary sheet
-  (GameSummarySheetView / GameSummaryChartView / GameSummaryListView).
-
-  Context:
-    g     game dict, same shape the Games dashboard template uses
-    link  ShareLink (optional — only used for the "link expires" note)
-#}
-
 {% set rounds = (g.rounds or []) | sort(attribute='order') %}
 {% set win_rounds = rounds | selectattr('win_round') | list %}
 {% set uncounted = rounds | length - win_rounds | length %}

@@ -1,8 +1,8 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  --primary: #B6A236;
-  --primary-hover: #9B892D;
+  --primary: #CF2C24;
+  --primary-hover: #A5231E;
   --ink: #1d1d1f;
   --ink-muted: #7a7a7a;
   --ink-muted-light: #cccccc;
@@ -24,8 +24,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --primary: #9B892D;
-    --primary-hover: #8a7a28;
+    --primary: #CF2C24;
+    --primary-hover: #A5231E;
     --ink: #f5f5f7;
     --ink-muted: #a1a1a6;
     --ink-muted-light: #6e6e73;
@@ -58,7 +58,7 @@ body {
 
 /* NAV */
 nav {
-  background: #91802A;
+  background: var(--primary);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   height: 44px;
