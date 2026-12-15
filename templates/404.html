@@ -18,7 +18,12 @@
 
   <main class="hero">
     <div class="card404" style="text-align: center;">
-      <img src="{{ url_for('static', filename='TichuStatsIconV5-iOS-Default-1024@1x.png') }}" alt="Tichu" class="error-logo" />
+      <picture>
+        <source media="(prefers-color-scheme: dark)"
+                srcset="{{ url_for('static', filename='TichuStatsIconV5-iOS-Dark-1024@1x.png') }}">
+        <img src="{{ url_for('static', filename='TichuStatsIconV5-iOS-Default-1024@1x.png') }}"
+            alt="Tichu" class="error-logo" />
+      </picture>
       <h1>404 - Page not found</h1>
       <p class="subtitle">Couldn't find the page you are looking for.</p>
       <a href="/" class="btn-primary">Go to Dashboard</a>

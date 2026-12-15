@@ -85,6 +85,8 @@ nav {
   border-radius: 6px;
   object-fit: cover;
   margin: 0 auto 16px;
+  border-radius: 26%;
+  box-shadow: var(--shadow-elevated);
 }
 
 .nav-logout {
