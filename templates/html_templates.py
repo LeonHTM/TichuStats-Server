@@ -33,7 +33,7 @@ HTML_CODE_TEMPLATE = """\
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#1c1c1e;">
     <tr>
       <td align="center" style="border-top:1px solid #2c2c2e; padding:20px 24px; font-size:12px; letter-spacing:-0.12px; color:#a1a1a6;">
-        <a href="mailto:leon@tichu.dev" style="color:#a1a1a6; text-decoration:none;">{contact}</a> | <a href="https://tichu.dev/privacy" style="color:#a1a1a6; text-decoration:none;">{privacy}</a>
+        <a href="mailto:leon@tichu.dev" style="color:#a1a1a6; text-decoration:none;">{contact}</a> | <a href="https://tichustats.app/privacy" style="color:#a1a1a6; text-decoration:none;">{privacy}</a>
       </td>
     </tr>
   </table>
@@ -72,7 +72,7 @@ HTML_PASSKEY_TEMPLATE = """\
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#1c1c1e;">
     <tr>
       <td align="center" style="border-top:1px solid #2c2c2e; padding:20px 24px; font-size:12px; letter-spacing:-0.12px; color:#a1a1a6;">
-        <a href="mailto:leon@tichu.dev" style="color:#a1a1a6; text-decoration:none;">{contact}</a> | <a href="https://tichu.dev/privacy" style="color:#a1a1a6; text-decoration:none;">{privacy}</a>
+        <a href="mailto:leon@tichu.dev" style="color:#a1a1a6; text-decoration:none;">{contact}</a> | <a href="https://tichustats.app/privacy" style="color:#a1a1a6; text-decoration:none;">{privacy}</a>
       </td>
     </tr>
   </table>
