@@ -12,12 +12,12 @@
   --divider: #f0f0f0;
   --font-display: "SF Pro Display", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-text: "SF Pro Text", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --box-shadow: #f4efd7;
+  --box-shadow: #ffccc9;
   --shadow-elevated: 0 11px 34px rgba(0, 0, 0, 0.15);
   --field-background: var(--canvas);
-  --badge-background: #ede7c4;
+  --badge-background: #c45c56;
   --badge-ink: var(--primary);
-  --badge-border: #ddcf88;
+  --badge-border: #CF2C24;
   --success: #34c759;
   --danger: #ff3b30;
 }
