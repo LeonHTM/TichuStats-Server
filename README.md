@@ -1,24 +1,42 @@
-## **TichuStats Server**
-[TichuStats](https://github.com/LeonHTM/TichuStats) is the ultimate Companion app for the popular card game Tichu. This is the Server Logic talking to the clients and an Admin Webpage.
+<h1>
+  <img src="https://tichustats.app/static/tichustats/TichuStatsIconV5-iOS-Default-128@1x.png" width="40" height="40" align="top">
+  TichuStats Server
+</h1>
 
-## **Features**
-- Accesses MySQL Database to store data in Tables and makes it accessible via routes to clients
-- Keeps History of Games, Statistics and Elo Rating across 5 different Timeframes and delivers them based on users timezone
-- Stores Profile Images
-- Hosts Webpages for Admin Access on the Web, which can interact with some of the routes designed for the Client
-- Handles Notifications
-- Handles Passkeys
+This is the server behind [TichuStats](https://github.com/LeonHTM/TichuStats-iOS), the ultimate companion app for the popular card game Tichu. It contains the server logic that talks to the clients, as well as an admin web page.
 
-## **Code**
-Split into Logic, Routes, Static, Templates and Uploads.
-- Logic: All the Classes and Calculations for Profiles, Games, Rounds, Passkeys and Notifications
-- Routes: All the Routes accessible by the Client and Admin Page
-- Static: Images and CSS for Webpages
-- Templates: HTML Pages
-- Uploads: Stores the Profile Images of Users
+## Features
+- **Data storage:** stores data in a MySQL database and makes it accessible to clients via routes
+- **History and statistics:** keeps the history of games, statistics and Elo ratings across 5 different timeframes, delivered according to the user’s time zone
+- **Profile images:** stores users’ profile pictures
+- **Admin access:** hosts web pages for administration, which can use some of the routes designed for the client
+- **Notifications:** handles notifications
+- **Passkeys:** handles passkeys
 
-Everything runs in tichuServer.py which also hosts the most important routes.
+## Code Structure
+Everything runs in `tichuServer.py`, which also hosts the most important routes. The rest of the code is split into:
 
-If you want to know more about the Config.py [contact me](mailto:leon@tichu.dev).
+| Folder | Contents |
+| --- | --- |
+| `Logic` | Classes and calculations for profiles, games, rounds, passkeys and notifications |
+| `Routes` | Routes accessible by the client and the admin page |
+| `Static` | Images and CSS for the web pages |
+| `Templates` | HTML pages |
+| `Uploads` | Users’ profile images |
 
-**Hint:** The Help of AI was used on this Project
+## Configuration
+If you want to know more about `Config.py`, [contact me](mailto:leon@tichu.dev).
+
+## Related Repositories
+- [iOS Client](https://github.com/LeonHTM/TichuStats-iOS)
+- [Marketing Site](https://github.com/LeonHTM/tichustats.app)
+
+## Support
+If you are having problems or want to give feedback, contact us at [leon@tichu.dev](mailto:leon@tichu.dev).
+
+## Rights
+Tichu is a card game published by the Swiss publisher [Fata Morgana](https://fatamorgana.ch), which owns the rights to the name “Tichu” and everything around the brand.
+
+---
+
+*AI assistance was used in this project.*
