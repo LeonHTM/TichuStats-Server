@@ -9,6 +9,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import html
+from config import REVIEW_EMAIL, REVIEW_CODE
 
 from config import (
     CODE_EXPIRY_MINUTES,
@@ -146,7 +147,8 @@ def generate_and_send_code(email: str, language_code: str) -> None:
     # Invalidate any previous unused codes for this email
     LoginCode.query.filter_by(email=email, used=False).update({"used": True})
 
-    code = f"{secrets.randbelow(1_000_000):06d}"
+    is_review = bool(REVIEW_EMAIL and REVIEW_CODE) and email == REVIEW_EMAIL
+    code = REVIEW_CODE if is_review else f"{secrets.randbelow(1_000_000):06d}"
 
     login_code = LoginCode(
         email=email,
@@ -156,7 +158,8 @@ def generate_and_send_code(email: str, language_code: str) -> None:
     db.session.add(login_code)
     db.session.commit()
 
-    send_code_email(email, code, language_code)
+    if not is_review:
+        send_code_email(email, code, language_code)
 
 
 def verify_code(email: str, code: str) -> bool:
