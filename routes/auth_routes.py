@@ -146,7 +146,7 @@ def verify_login_code(email=None, code=None):
         return jsonify({"error": "Email and code required"}), 400
 
     if not verify_code(email, code):
-        return jsonify({"error": "Invalid or expired code SIUUUU"}), 401
+        return jsonify({"error": "Invalid or expired code SIUUUU 69420"}), 401
 
     profile = Profile.query.filter_by(email=email).first()
 
