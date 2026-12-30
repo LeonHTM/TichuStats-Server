@@ -238,8 +238,11 @@ def calculateStats(user_id, timeframe="all_time", timezone_str="UTC"):
     )
 
     #Filter games to take only the one in timeframe
+    
     if timeframe_delta:
-        games_query = games_query.filter(Game.date >= timeframe_delta)
+        games_query = games_query.filter(
+            db.func.coalesce(Game.datend, Game.date) >= timeframe_delta
+        )
 
     all_games = games_query.all()
     finished_games = [g for g in all_games if g.winner is not None]
@@ -258,9 +261,10 @@ def calculateStats(user_id, timeframe="all_time", timezone_str="UTC"):
             Round.fourth_profile_id == uid,
         )
     )
-    #Take only Rounds in the timeframe
-    if timeframe_delta:
-        rounds_query = rounds_query.filter(Round.date >= timeframe_delta)
+    #This takes only ROunds in the timeframe so for exampel for day it takes only the round on the day 
+    # If deactivated evry game brings all of its rounds no matter when tehy were played
+    #if timeframe_delta:
+       # rounds_query = rounds_query.filter(Round.date >= timeframe_delta)
 
     all_rounds = rounds_query.all()
 

@@ -11,6 +11,7 @@ class Game(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     date = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    datend = db.Column(db.DateTime, nullable=True)
 
     target = db.Column(db.Integer, default=1000)
     allow_pingus = db.Column(db.Boolean, default=True)
@@ -56,6 +57,7 @@ class Game(db.Model):
         return {
             "id": self.id,
             "date": self.date.isoformat() if self.date else None,
+            "datend": self.datend.isoformat() if self.datend else None,
 
             "target": self.target,
             "allow_pingus": self.allow_pingus,
@@ -104,16 +106,16 @@ def recalculate(game_id,tie=False):
     game.current_points_team2 = 0
     game.winner = None
 
-    if tie : 
+    if tie:
         for round in rounds:
-                    game.current_points_team1 = game.current_points_team1 + round.round_points_team1 + round.tichu_points_team1
-                    game.current_points_team2 = game.current_points_team2 + round.round_points_team2 + round.tichu_points_team2
+                game.current_points_team1 += round.round_points_team1 + round.tichu_points_team1
+                game.current_points_team2 += round.round_points_team2 + round.tichu_points_team2
+                round.bool_win_round = True
         game.winner = 3
     else:
 
-
-        def win_condition(current_points_team1, current_points_team2,target):
-            return (current_points_team1 >= target and current_points_team1 > current_points_team2) or (current_points_team2 >= target and current_points_team2 > current_points_team1) 
+        def win_condition(current_points_team1, current_points_team2, target):
+            return (current_points_team1 >= target and current_points_team1 > current_points_team2) or (current_points_team2 >= target and current_points_team2 > current_points_team1)
 
         #Tracks if this is the final round of reaching the target
         reached_target = False
@@ -130,9 +132,14 @@ def recalculate(game_id,tie=False):
             if win_condition(game.current_points_team1, game.current_points_team2, game.target):
                 reached_target = True
                 game.winner = 1 if game.current_points_team1 > game.current_points_team2 else 2
-        
 
-    playerIds = [game.team1_player1_id, game.team1_player2_id, game.team2_player1_id, game.team2_player2_id] 
+    # Record when the game ended
+    if game.winner is None:
+        game.datend = None
+    elif game.datend is None:
+        game.datend = datetime.utcnow()
+
+    playerIds = [game.team1_player1_id, game.team1_player2_id, game.team2_player1_id, game.team2_player2_id]
   
  
     #calculateStats for all TimeFrames

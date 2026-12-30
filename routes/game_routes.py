@@ -132,7 +132,7 @@ def finish_game_route():
         print("Game already Calculated")
         print(f"{game.calculated}")
         return jsonify({"error": "Game already finished"}), 400
-
+    
     recalculate(game_id, tie)
     finish_game(game_id, tie)
     emit_to_game("game_finished", {"game_id": game_id}, game)
