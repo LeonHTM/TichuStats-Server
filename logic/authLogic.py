@@ -135,11 +135,18 @@ def send_passkey_email(
 
 
 def too_many_codes(email: str) -> bool:
+    email = email.strip().lower()
+
+    if REVIEW_EMAIL and email == REVIEW_EMAIL.strip().lower():
+        return False
+
     since = datetime.utcnow() - timedelta(hours=1)
+
     count = LoginCode.query.filter(
         LoginCode.email == email,
         LoginCode.created_at >= since,
     ).count()
+
     return count >= MAX_CODES_PER_HOUR
 
 
