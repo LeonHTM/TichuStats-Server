@@ -176,10 +176,13 @@ def verify_code(email: str, code: str) -> bool:
     if entry.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
         return False
 
-    if entry.attempts >= MAX_ATTEMPTS:
-        return False
+    is_review = bool(REVIEW_EMAIL and REVIEW_CODE) and email == REVIEW_EMAIL
 
-    entry.attempts += 1
+    if not is_review:
+        if entry.attempts >= MAX_ATTEMPTS:
+            return False
+
+        entry.attempts += 1
 
     if not hmac.compare_digest(entry.code_hash, _hash_code(code)):
         db.session.commit()
