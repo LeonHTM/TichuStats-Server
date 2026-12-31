@@ -1,7 +1,10 @@
-import jwt
+import threading
 import time
+
 import httpx
+import jwt
 from flask import current_app
+
 from logic.profileLogic import UserDeviceToken, FriendRequest, Profile, public_image_url
 from config import (
     APNS_TEAM_ID,
@@ -16,6 +19,10 @@ from config import (
 _cached_token = None
 _cached_token_time = 0
 _TOKEN_TTL_SECONDS = 55 * 60
+
+# One shared client, so the connection to Apple is reused between pushes.
+_apns_client = httpx.Client(http2=True, timeout=5.0)
+_apns_lock = threading.Lock()
 
 
 def get_apns_token():
@@ -50,7 +57,6 @@ def build_alert(
     title_loc_args: list = None,
     loc_args: list = None,
 ):
-
     return {
         "title-loc-key": title_loc_key,
         "title-loc-args": title_loc_args or [],
@@ -70,6 +76,86 @@ def _log_apns_debug(device_token: str, response: httpx.Response):
     print(f"APNs response: {response.text}")
 
 
+def _delete_device_token(device_token: str):
+    UserDeviceToken.query.filter_by(device_token=device_token).delete()
+    UserDeviceToken.query.session.commit()
+
+
+def _post_to_apns(device_token: str, payload: dict, collapse_id: str) -> bool:
+    url = f"https://{APNS_HOST}/3/device/{device_token}"
+    headers = {
+        "authorization": f"bearer {get_apns_token()}",
+        "apns-topic": APNS_BUNDLE_ID,
+        "apns-push-type": "alert",
+        "apns-priority": "10",
+        "apns-collapse-id": collapse_id,
+    }
+
+    start = time.perf_counter()
+    response = None
+
+    # A reused connection can go stale, so try once more on a network error
+    for attempt in range(2):
+        try:
+            with _apns_lock:
+                response = _apns_client.post(url, json=payload, headers=headers)
+            break
+        except httpx.TransportError as error:
+            print(f"APNs network error (attempt {attempt + 1}): {error!r}")
+
+    if response is None:
+        return False
+
+    _log_apns_debug(device_token, response)
+    print(f"APNs time: {time.perf_counter() - start:.2f}s")
+
+    # 410 means the token is no longer valid for this app
+    if response.status_code == 410:
+        _delete_device_token(device_token)
+
+    return response.status_code == 200
+
+
+def _build_payload(
+    sender_name: str,
+    sender_id: str,
+    receiver_id: str,
+    conversation_id: str,
+    notification_id: str,
+    title_loc_key: str,
+    loc_key: str,
+    title_loc_args: list = None,
+    loc_args: list = None,
+    image_url: str = None,
+    data: dict = None,
+):
+    payload = {
+        "aps": {
+            "alert": build_alert(
+                title_loc_key=title_loc_key,
+                loc_key=loc_key,
+                title_loc_args=title_loc_args,
+                loc_args=loc_args,
+            ),
+            "sound": "default",
+            # The badge belongs to the user receiving the push
+            "badge": get_pending_request_count(int(receiver_id)),
+            "mutable-content": 1,
+            "category": "com.apple.developer.usernotifications.communication"
+        },
+        "sender_name": sender_name,
+        "sender_id": sender_id,
+        "conversation_id": conversation_id,
+        "notification_id": notification_id,
+        **(data or {}),
+    }
+
+    if image_url:
+        payload["image_url"] = image_url
+
+    return payload
+
+
 def send_push_notification(
     device_token: str,
     sender_name: str,
@@ -85,51 +171,15 @@ def send_push_notification(
     collapse_id: str = None,
     notification_id: str = None,
 ):
-    token = get_apns_token()
-    url = f"https://{APNS_HOST}/3/device/{device_token}"
-
     # Defaults keep the existing friend-request behaviour
     default_id = f"friend-request-{sender_id}"
-    collapse_id = collapse_id or default_id
-    notification_id = notification_id or default_id
 
-    headers = {
-        "authorization": f"bearer {token}",
-        "apns-topic": APNS_BUNDLE_ID,
-        "apns-push-type": "alert",
-        "apns-priority": "10",
-        "apns-collapse-id": collapse_id,
-    }
-
-    badge_count = get_pending_request_count(int(receiver_id))
-
-    payload = {
-        "aps": {
-            "alert": build_alert(
-                title_loc_key=title_loc_key,
-                loc_key=loc_key,
-                title_loc_args=title_loc_args,
-                loc_args=loc_args,
-            ),
-            "sound": "default",
-            "badge": badge_count,
-            "mutable-content": 1,
-            "category": "com.apple.developer.usernotifications.communication"
-        },
-        "sender_name": sender_name,
-        "sender_id": sender_id,
-        "conversation_id": conversation_id,
-        "notification_id": notification_id,
-        **(data or {}),
-    }
-
-    if image_url:
-        payload["image_url"] = image_url
-
-    with httpx.Client(http2=True) as client:
-        response = client.post(url, json=payload, headers=headers)
-        _log_apns_debug(device_token, response)
-        return response.status_code == 200
+    payload = _build_payload(
+        sender_name, sender_id, receiver_id, conversation_id,
+        notification_id or default_id,
+        title_loc_key, loc_key, title_loc_args, loc_args, image_url, data,
+    )
+    return _post_to_apns(device_token, payload, collapse_id or default_id)
 
 
 def send_accepted_notification(
@@ -144,47 +194,13 @@ def send_accepted_notification(
     loc_args: list = None,
     image_url: str = None,
 ):
-    token = get_apns_token()
-    url = f"https://{APNS_HOST}/3/device/{device_token}"
+    accepted_id = f"friend-request-accepted-{receiver_id}"
 
-    headers = {
-        "authorization": f"bearer {token}",
-        "apns-topic": APNS_BUNDLE_ID,
-        "apns-push-type": "alert",
-        "apns-priority": "10",
-        "apns-collapse-id": f"friend-request-accepted-{receiver_id}",
-    }
-
-    # The badge belongs to the user receiving this push (receiver_id),
-    # not the person who accepted (sender_id).
-    badge_count = get_pending_request_count(int(receiver_id))
-
-    payload = {
-        "aps": {
-            "alert": build_alert(
-                title_loc_key=title_loc_key,
-                loc_key=loc_key,
-                title_loc_args=title_loc_args,
-                loc_args=loc_args,
-            ),
-            "sound": "default",
-            "badge": badge_count,
-            "mutable-content": 1,
-            "category": "com.apple.developer.usernotifications.communication"
-        },
-        "sender_name": sender_name,
-        "sender_id": sender_id,
-        "conversation_id": conversation_id,
-        "notification_id": f"friend-request-accepted-{receiver_id}",
-    }
-
-    if image_url:
-        payload["image_url"] = image_url
-
-    with httpx.Client(http2=True) as client:
-        response = client.post(url, json=payload, headers=headers)
-        _log_apns_debug(device_token, response)
-        return response.status_code == 200
+    payload = _build_payload(
+        sender_name, sender_id, receiver_id, conversation_id, accepted_id,
+        title_loc_key, loc_key, title_loc_args, loc_args, image_url,
+    )
+    return _post_to_apns(device_token, payload, accepted_id)
 
 
 def send_push_notifications_to_user(
@@ -227,8 +243,7 @@ def notify_accepted(profile_id: int, sender_name: str, sender_id: str,
                     conversation_id: str, title_loc_key: str, loc_key: str,
                     title_loc_args: list = None, loc_args: list = None,
                     image_url: str = None):
-    tokens = get_device_tokens(profile_id)
-    for token in tokens:
+    for token in get_device_tokens(profile_id):
         send_accepted_notification(
             device_token=token,
             sender_name=sender_name,

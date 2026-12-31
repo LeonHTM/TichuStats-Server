@@ -9,6 +9,7 @@ from routes.auth_routes import jwt_or_session_required, current_identity, caller
 from sqlalchemy import or_
 from logic.notificationLogic import notify_added_players
 
+
 game_bp = Blueprint("game", __name__)
 
 def is_game_participant(game, profile_id):
