@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from extensions import db, socketio
 from logic.socketLogic import emit_to_game, emit_to_users
@@ -8,7 +8,15 @@ from logic.roundLogic import Round
 from routes.auth_routes import jwt_or_session_required, current_identity, caller_is_admin
 from sqlalchemy import or_
 from logic.notificationLogic import notify_added_players
+from threading import Thread
 
+def notify_in_background(app, game_id, current_id):
+    with app.app_context():
+        try:
+            game = db.session.get(Game, game_id)
+            notify_added_players(game, current_id)
+        except Exception:
+            app.logger.exception("notify_added_players failed")
 
 game_bp = Blueprint("game", __name__)
 
@@ -24,6 +32,8 @@ def can_access_game(game):
         return True
     current_id = current_identity()
     return current_id is not None and is_game_participant(game, current_id)
+
+
 
 
 import time
@@ -93,7 +103,11 @@ def add_game():
     emit_to_game("game_created", game_dict, game)
     lap("emit")
 
-    notify_added_players(game, current_id)
+    Thread(
+    target=notify_in_background,
+    args=(current_app._get_current_object(), game.id, current_id),
+    daemon=True,
+        ).start()
     lap("notify")
 
     response = jsonify(game.to_dict())
