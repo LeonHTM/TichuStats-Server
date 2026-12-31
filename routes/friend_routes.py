@@ -3,7 +3,7 @@ from flask_jwt_extended import get_jwt_identity,jwt_required
 from extensions import db, socketio
 from logic.socketLogic import emit_to_users
 from logic.profileLogic import Profile, ProfileFriend, FriendRequest, public_image_url
-from logic.notificationLogic import notify_user, notify_accepted
+from logic.notificationLogic import notify_user, notify_accepted, run_in_background
 from config import BASE_URL
 
 friend_bp = Blueprint("friend", __name__)
@@ -120,7 +120,8 @@ def send_friend_request(sender_id, receiver_id):
             emit_to_users("remove_friend_request_notification", {"user_id": sender_id, "sender_id": receiver_id}, [sender_id])
 
             image_url = f"{BASE_URL}{public_image_url(sender.profile_image_url)}" if sender.profile_image_url else None
-            notify_accepted(
+            run_in_background(
+                notify_accepted,
                 profile_id=receiver_id,
                 sender_name=sender.name,
                 sender_id=str(sender_id),
@@ -144,7 +145,8 @@ def send_friend_request(sender_id, receiver_id):
     emit_to_users("friend_request_sent", {"id": req.id, "sender_id": sender_id, "receiver_id": receiver_id}, [sender_id, receiver_id])
 
     image_url = f"{BASE_URL}{public_image_url(sender.profile_image_url)}" if sender.profile_image_url else None
-    notify_user(
+    run_in_background(
+        notify_user,
         profile_id=receiver_id,
         sender_name=sender.name,
         sender_id=str(sender_id),
@@ -194,7 +196,8 @@ def respond_to_request(receiver_id, sender_id):
     if action == "accepted" and sender:
         conversation_id = f"friends-{min(sender_id, receiver_id)}-{max(sender_id, receiver_id)}"
         image_url = f"{BASE_URL}{public_image_url(receiver.profile_image_url)}" if receiver and receiver.profile_image_url else None
-        notify_accepted(
+        run_in_background(
+            notify_accepted,
             profile_id=sender_id,
             sender_name=receiver.name,
             sender_id=str(receiver_id),

@@ -7,16 +7,9 @@ from logic.gameLogic import Game, recalculate, EloHistory, finish_game
 from logic.roundLogic import Round
 from routes.auth_routes import jwt_or_session_required, current_identity, caller_is_admin
 from sqlalchemy import or_
-from logic.notificationLogic import notify_added_players
-from threading import Thread
+from logic.notificationLogic import notify_added_players_in_background
 
-def notify_in_background(app, game_id, current_id):
-    with app.app_context():
-        try:
-            game = db.session.get(Game, game_id)
-            notify_added_players(game, current_id)
-        except Exception:
-            app.logger.exception("notify_added_players failed")
+
 
 game_bp = Blueprint("game", __name__)
 
@@ -65,7 +58,7 @@ def add_game():
     real_ids = [pid for pid in player_ids if pid is not None and pid > 0]
     if current_id not in real_ids:
         return jsonify({"error": "forbidden"}), 403
-    lap("parse request")
+    #lap("parse request")
 
     if real_ids:
         conflict = Game.query.filter(
@@ -77,7 +70,7 @@ def add_game():
                 Game.team2_player2_id.in_(real_ids),
             )
         ).first()
-        lap("conflict query")
+        #lap("conflict query")
         if conflict:
             return jsonify({"error": "One or more players are already in an open game"}), 409
 
@@ -95,23 +88,18 @@ def add_game():
 
     db.session.add(game)
     db.session.commit()
-    lap("commit")
+    #lap("commit")
 
     game_dict = game.to_dict()
-    lap("to_dict")
+    #lap("to_dict")
 
     emit_to_game("game_created", game_dict, game)
-    lap("emit")
+    #lap("emit")
 
-    Thread(
-    target=notify_in_background,
-    args=(current_app._get_current_object(), game.id, current_id),
-    daemon=True,
-        ).start()
-    lap("notify")
+    notify_added_players_in_background(game, current_id)
 
     response = jsonify(game.to_dict())
-    lap("response")
+    #lap("response")
     return response, 201
 
 

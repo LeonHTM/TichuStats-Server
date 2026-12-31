@@ -1,5 +1,6 @@
 import threading
 import time
+from types import SimpleNamespace
 
 import httpx
 import jwt
@@ -21,6 +22,7 @@ _cached_token_time = 0
 _TOKEN_TTL_SECONDS = 55 * 60
 
 # One shared client, so the connection to Apple is reused between pushes.
+# The lock keeps background threads from using it at the same time.
 _apns_client = httpx.Client(http2=True, timeout=5.0)
 _apns_lock = threading.Lock()
 
@@ -326,3 +328,29 @@ def notify_added_players(game, creator_id: int):
         except Exception:
             # A failed push must never break game creation
             current_app.logger.exception(f"Push failed for user {pid}, game {game.id}")
+
+
+def run_in_background(func, *args, **kwargs):
+    # Pass only plain values (IDs, strings), not database objects
+    app = current_app._get_current_object()
+
+    def run():
+        with app.app_context():
+            try:
+                func(*args, **kwargs)
+            except Exception:
+                app.logger.exception(f"{func.__name__} failed")
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def notify_added_players_in_background(game, creator_id: int):
+    # Copy the values now, so the thread doesn't use the request's database object
+    snapshot = SimpleNamespace(
+        id=game.id,
+        team1_player1_id=game.team1_player1_id,
+        team1_player2_id=game.team1_player2_id,
+        team2_player1_id=game.team2_player1_id,
+        team2_player2_id=game.team2_player2_id,
+    )
+    run_in_background(notify_added_players, snapshot, creator_id)
