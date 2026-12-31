@@ -26,9 +26,19 @@ def can_access_game(game):
     return current_id is not None and is_game_participant(game, current_id)
 
 
+import time
+
 @game_bp.route("/add_game", methods=["POST"])
 @jwt_required()
 def add_game():
+    start = last = time.perf_counter()
+
+    def lap(label):
+        nonlocal last
+        now = time.perf_counter()
+        print(f"add_game {label}: {now - last:.3f}s (total {now - start:.3f}s)", flush=True)
+        last = now
+
     data = request.get_json()
 
     if not data:
@@ -45,6 +55,7 @@ def add_game():
     real_ids = [pid for pid in player_ids if pid is not None and pid > 0]
     if current_id not in real_ids:
         return jsonify({"error": "forbidden"}), 403
+    lap("parse request")
 
     if real_ids:
         conflict = Game.query.filter(
@@ -56,6 +67,7 @@ def add_game():
                 Game.team2_player2_id.in_(real_ids),
             )
         ).first()
+        lap("conflict query")
         if conflict:
             return jsonify({"error": "One or more players are already in an open game"}), 409
 
@@ -73,11 +85,20 @@ def add_game():
 
     db.session.add(game)
     db.session.commit()
+    lap("commit")
 
-    emit_to_game("game_created", game.to_dict(), game)
+    game_dict = game.to_dict()
+    lap("to_dict")
+
+    emit_to_game("game_created", game_dict, game)
+    lap("emit")
+
     notify_added_players(game, current_id)
+    lap("notify")
 
-    return jsonify(game.to_dict()), 201
+    response = jsonify(game.to_dict())
+    lap("response")
+    return response, 201
 
 
 @game_bp.route("/game/edit_target", methods=["POST"])
